@@ -15,6 +15,10 @@ on:
         description: SHA-256 of the DMG
         required: true
         type: string
+      remote_password:
+        description: Temporary QA password (minimum 16 characters; not secret metadata)
+        required: true
+        type: string
       duration:
         description: QA window (minutes)
         type: choice
@@ -32,8 +36,10 @@ jobs:
         env:
           DMG_URL: ${{ inputs.dmg_url }}
           DMG_SHA256: ${{ inputs.sha256 }}
-          FOXXDESK_TEST_PASSWORD: ${{ secrets.FOXXDESK_TEST_PASSWORD }}
-        run: bash scripts/setup-foxxdesk.sh
+          FOXXDESK_TEST_PASSWORD: ${{ inputs.remote_password }}
+        run: |
+          echo "::add-mask::$FOXXDESK_TEST_PASSWORD"
+          bash scripts/setup-foxxdesk.sh
       - name: Remote QA window
         env:
           DURATION: ${{ inputs.duration }}
