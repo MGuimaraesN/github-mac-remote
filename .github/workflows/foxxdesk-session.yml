@@ -1,0 +1,42 @@
+name: FoxxDesk macOS QA
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner label
+        type: choice
+        options: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+        default: macos-15
+      dmg_url:
+        description: HTTPS URL of architecture-matched FoxxDesk DMG
+        required: true
+        type: string
+      sha256:
+        description: SHA-256 of the DMG
+        required: true
+        type: string
+      duration:
+        description: QA window (minutes)
+        type: choice
+        options: ['15', '30', '60', '120', '180', '240', '300', '350']
+        default: '15'
+permissions:
+  contents: read
+jobs:
+  qa:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install and launch FoxxDesk
+        env:
+          DMG_URL: ${{ inputs.dmg_url }}
+          DMG_SHA256: ${{ inputs.sha256 }}
+          FOXXDESK_TEST_PASSWORD: ${{ secrets.FOXXDESK_TEST_PASSWORD }}
+        run: bash scripts/setup-foxxdesk.sh
+      - name: Remote QA window
+        env:
+          DURATION: ${{ inputs.duration }}
+        run: |
+          case "$DURATION" in 15|30|60|120|180|240|300|350) ;; *) exit 1;; esac
+          sleep "$((DURATION * 60))"
