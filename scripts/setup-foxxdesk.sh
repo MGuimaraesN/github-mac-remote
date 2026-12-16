@@ -37,6 +37,29 @@ if [[ "$console_user" != "$(id -un)" ]]; then
 fi
 uid=$(id -u)
 launchctl print "gui/$uid" >/dev/null || { echo '::error::No GUI session'; exit 1; }
+# Match the original RustDesk setup: attempt TCC grants before launch.
+# Use named columns because recent macOS versions have additional fields.
+# No SIP changes; report failures instead of claiming authorization.
+[[ "$bundle" =~ ^[A-Za-z0-9.-]+$ ]] || { echo 'Invalid bundle ID'; exit 1; }
+requirement=$(codesign -dr - /Applications/FoxxDesk.app 2>&1 | sed -n 's/^designated => //p')
+if [[ -n "$requirement" ]] && csreq -r "$requirement" -b "$work/requirement.bin"; then
+    csblob="X'$(xxd -p "$work/requirement.bin" | tr -d '\n')'"
+else
+    csblob=NULL
+fi
+for service in kTCCServiceAccessibility kTCCServiceScreenCapture; do
+    db='/Library/Application Support/com.apple.TCC/TCC.db'
+    if [[ "$service" == kTCCServiceScreenCapture ]]; then
+        db="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+    fi
+    echo "Attempting $service for $bundle"
+    sql="INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,csreq,indirect_object_identifier,flags,last_modified) VALUES ('$service','$bundle',0,2,4,1,$csblob,'UNUSED',0,$(date +%s));"
+    if sudo -n sqlite3 -bail "$db" "$sql"; then
+        echo "TCC database write succeeded for $service; effective permission still requires testing."
+    else
+        echo "::warning::TCC write blocked for $service; manual authorization may be required."
+    fi
+done
 # Keep the display awake during QA.
 caffeinate -dimsu -t 21600 >/dev/null 2>&1 &
 launchctl asuser "$uid" "$bin" >/tmp/foxxdesk-launch.log 2>&1 &
@@ -53,7 +76,7 @@ else
     echo '::warning::Runner screen capture failed.'
 fi
 echo 'Authorize FoxxDesk in System Settings > Privacy & Security > Screen & System Audio Recording and Accessibility, then restart FoxxDesk if requested.'
-launchctl asuser "$uid" open 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture' || true
+# Do not open System Settings over the test application automatically.
 # Bound CLI calls; upstream-compatible flags must be validated on the actual build.
 python3 - "$bin" <<'PY'
 import os, subprocess, sys, re
