@@ -12,11 +12,11 @@ on:
         required: true
         type: string
       sha256:
-        description: SHA-256 of the DMG
+        description: "SHA-256 of the DMG (with or without sha256: prefix)"
         required: true
         type: string
       remote_password:
-        description: Temporary QA password (minimum 16 characters; not secret metadata)
+        description: Temporary QA password (minimum 16 characters; visible in run metadata)
         required: true
         type: string
       duration:
@@ -31,7 +31,9 @@ jobs:
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 360
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Install and launch FoxxDesk
         env:
           DMG_URL: ${{ inputs.dmg_url }}
