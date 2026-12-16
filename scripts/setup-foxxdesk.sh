@@ -29,20 +29,31 @@ sudo ditto "$app" /Applications/FoxxDesk.app
 bin="/Applications/FoxxDesk.app/Contents/MacOS/$exe"
 echo "Console user: $(stat -f '%Su' /dev/console)"
 system_profiler SPDisplaysDataType
-# Launch in the existing graphical session, as in the upstream workflow.
-open -a /Applications/FoxxDesk.app
+# Match upstream direct launch, but use the actual console GUI domain.
+console_user=$(stat -f '%Su' /dev/console)
+if [[ "$console_user" != "$(id -un)" ]]; then
+    echo "::error::Runner user does not own the graphical console: $console_user"
+    exit 1
+fi
+uid=$(id -u)
+launchctl print "gui/$uid" >/dev/null || { echo '::error::No GUI session'; exit 1; }
+# Keep the display awake during QA.
+caffeinate -dimsu -t 21600 >/dev/null 2>&1 &
+launchctl asuser "$uid" "$bin" >/tmp/foxxdesk-launch.log 2>&1 &
 sleep 10
 if ! pgrep -if 'FoxxDesk.app/Contents/MacOS/' >/dev/null; then
-    "$bin" >/tmp/foxxdesk-launch.log 2>&1 &
+    launchctl asuser "$uid" open -a /Applications/FoxxDesk.app
     sleep 10
 fi
-pgrep -ifl 'FoxxDesk.app/Contents/MacOS/' || { echo 'FoxxDesk process not found'; exit 1; }
-echo 'Screen capture and Accessibility must be authorized in System Settings for FoxxDesk.'
-if screencapture -x "$work/screen.png"; then
-    echo 'Runner screen capture succeeded (does not prove FoxxDesk permission).'
+pgrep -ifl 'FoxxDesk.app/Contents/MacOS/' || { echo '::error::FoxxDesk process not found'; exit 1; }
+echo '=== GUI screen capture diagnostic ==='
+if launchctl asuser "$uid" screencapture -x "$work/screen.png" && [[ -s "$work/screen.png" ]]; then
+    echo 'Runner capture succeeded; FoxxDesk still needs its own authorization.'
 else
-    echo 'Runner screen capture failed; inspect graphical session and privacy permissions.'
+    echo '::warning::Runner screen capture failed.'
 fi
+echo 'Authorize FoxxDesk in System Settings > Privacy & Security > Screen & System Audio Recording and Accessibility, then restart FoxxDesk if requested.'
+launchctl asuser "$uid" open 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture' || true
 # Bound CLI calls; upstream-compatible flags must be validated on the actual build.
 python3 - "$bin" <<'PY'
 import os, subprocess, sys, re
