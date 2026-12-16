@@ -1,54 +1,343 @@
-name: FoxxDesk macOS QA
+name: 🦊 FoxxDesk Mac Session
+
 on:
   workflow_dispatch:
     inputs:
-      runner:
-        description: macOS runner label
-        type: choice
-        options: [macos-15, macos-15-intel, macos-26, macos-26-intel]
-        default: macos-15
-      dmg_url:
-        description: HTTPS URL of architecture-matched FoxxDesk DMG
-        required: true
-        type: string
-      sha256:
-        description: "SHA-256 of the DMG (with or without sha256: prefix)"
-        required: true
-        type: string
-      remote_password:
-        description: Temporary QA password (minimum 16 characters; visible in run metadata)
-        required: true
-        type: string
       duration:
-        description: QA window (minutes)
+        description: 'Session duration (hours)'
+        required: true
+        default: '2'
         type: choice
-        options: ['15', '30', '60', '120', '180', '240', '300', '350']
-        default: '15'
-permissions:
-  contents: read
+        options:
+          - '1'
+          - '2'
+          - '3'
+          - '4'
+          - '5'
+          - '6'
+      macos_version:
+        description: 'macOS version'
+        required: true
+        default: '14'
+        type: choice
+        options:
+          - '14'
+          - '15'
+          - '26'
+      runner_size:
+        description: 'Runner size (standard=Free/Pro, large/xlarge=Team/Enterprise, intel=macOS 26 only)'
+        required: true
+        default: 'standard'
+        type: choice
+        options:
+          - 'standard'
+          - 'large'
+          - 'xlarge'
+          - 'intel'
+      unique_ip:
+        description: 'Ensure unique IP via Cloudflare WARP VPN'
+        required: true
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+env:
+  SESSION_DURATION: ${{ github.event.inputs.duration }}
+
 jobs:
-  qa:
-    runs-on: ${{ inputs.runner }}
+  mac-foxxdesk-session:
+    name: 🦊 Mac FoxxDesk Session (macOS ${{ github.event.inputs.macos_version }})
+    runs-on: ${{ github.event.inputs.runner_size == 'xlarge' && format('macos-{0}-xlarge', github.event.inputs.macos_version) || github.event.inputs.runner_size == 'large' && format('macos-{0}-large', github.event.inputs.macos_version) || github.event.inputs.runner_size == 'intel' && github.event.inputs.macos_version == '26' && 'macos-26-intel' || format('macos-{0}', github.event.inputs.macos_version) }}
     timeout-minutes: 360
+    
     steps:
-      - uses: actions/checkout@v6
+      - name: 📥 Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 📦 Restore IP History Cache
+        uses: actions/cache@v4
         with:
-          persist-credentials: false
-      - name: Install and launch FoxxDesk
-        env:
-          DMG_URL: ${{ inputs.dmg_url }}
-          DMG_SHA256: ${{ inputs.sha256 }}
-          FOXXDESK_TEST_PASSWORD: ${{ inputs.remote_password }}
+          path: .ip-history.json
+          key: ip-history-${{ github.repository_owner }}
+          restore-keys: |
+            ip-history-
+
+      - name: 🌐 Detect and Track IP
         run: |
-          echo "::add-mask::$FOXXDESK_TEST_PASSWORD"
-          bash scripts/setup-foxxdesk.sh
-      - name: Capture diagnostics
+          chmod +x scripts/ip-manager.sh
+          ./scripts/ip-manager.sh
+
+      - name: 🔒 Setup Unique IP (Cloudflare WARP)
+        if: github.event.inputs.unique_ip == 'true'
+        run: |
+          chmod +x scripts/setup-warp.sh
+          ./scripts/setup-warp.sh
+
+      - name: 🔐 Create Admin User for GUI Authentication
+        run: |
+          # Create a new admin user that will appear in Users & Groups
+          ADMIN_USER="yourname"
+          echo "MAC_USER=${ADMIN_USER}" >> $GITHUB_ENV
+          
+          # Generate a secure password
+          MAC_PASSWORD=$(openssl rand -base64 12 | tr -dc 'a-zA-Z0-9' | head -c 12)
+          
+          # Mask password in logs
+          echo "::add-mask::${MAC_PASSWORD}"
+          echo "MAC_PASSWORD=${MAC_PASSWORD}" >> $GITHUB_ENV
+          
+          echo "👤 Creating admin user: ${ADMIN_USER}"
+          
+          # Check if user already exists
+          if id "${ADMIN_USER}" &>/dev/null; then
+            echo "User ${ADMIN_USER} already exists, setting password..."
+            sudo dscl . -passwd /Users/${ADMIN_USER} "" "${MAC_PASSWORD}" 2>/dev/null || \
+            sudo sysadminctl -resetPasswordFor "${ADMIN_USER}" -newPassword "${MAC_PASSWORD}" 2>/dev/null || true
+          else
+            # Find a free UID (starting from 501 for regular users)
+            LAST_UID=$(dscl . -list /Users UniqueID | awk '{print $2}' | sort -n | tail -1)
+            NEW_UID=$((LAST_UID + 1))
+            
+            echo "   Creating user with UID: ${NEW_UID}"
+            
+            # Create the user
+            sudo dscl . -create /Users/${ADMIN_USER}
+            sudo dscl . -create /Users/${ADMIN_USER} UserShell /bin/zsh
+            sudo dscl . -create /Users/${ADMIN_USER} RealName "Your Name"
+            sudo dscl . -create /Users/${ADMIN_USER} UniqueID ${NEW_UID}
+            sudo dscl . -create /Users/${ADMIN_USER} PrimaryGroupID 20
+            sudo dscl . -create /Users/${ADMIN_USER} NFSHomeDirectory /Users/${ADMIN_USER}
+            
+            # Set password
+            sudo dscl . -passwd /Users/${ADMIN_USER} "${MAC_PASSWORD}"
+            
+            # Add to admin group
+            sudo dseditgroup -o edit -a ${ADMIN_USER} -t user admin
+            
+            # Create home directory
+            sudo createhomedir -c -u ${ADMIN_USER} 2>/dev/null || sudo mkdir -p /Users/${ADMIN_USER}
+            sudo chown -R ${ADMIN_USER}:staff /Users/${ADMIN_USER} 2>/dev/null || true
+          fi
+          
+          # Verify user was created and is admin
+          if id "${ADMIN_USER}" &>/dev/null; then
+            echo "✅ User ${ADMIN_USER} created successfully"
+            if dseditgroup -o checkmember -m "${ADMIN_USER}" admin 2>/dev/null; then
+              echo "✅ User ${ADMIN_USER} is an admin"
+            fi
+          else
+            echo "❌ Failed to create user"
+          fi
+          
+          echo ""
+          echo "   Use these credentials for System Settings:"
+          echo "   User: ${ADMIN_USER}"
+          echo "   Password: (in artifact file)"
+
+      - name: 📊 System Information
+        run: |
+          chmod +x scripts/system-info.sh
+          ./scripts/system-info.sh
+
+      - name: 🎮 Install Parsec (for optional manual use)
+        run: |
+          chmod +x scripts/install-parsec.sh
+          ./scripts/install-parsec.sh
+
+      - name: 🦊 Setup FoxxDesk
+        id: foxxdesk
+        run: |
+          chmod +x scripts/setup-foxxdesk.sh
+          
+          # Generate secure password
+          FOXXDESK_PASSWORD=$(openssl rand -base64 12 | tr -dc 'a-zA-Z0-9' | head -c 12)
+          
+          # Mask password in GitHub Actions logs
+          echo "::add-mask::${FOXXDESK_PASSWORD}"
+          
+          # Save as environment variable (masked)
+          echo "FOXXDESK_PASSWORD=${FOXXDESK_PASSWORD}" >> $GITHUB_ENV
+          
+          # Export and run
+          export FOXXDESK_PASSWORD
+          ./scripts/setup-foxxdesk.sh
+          
+          # Wait for FoxxDesk to register with relay servers
+          sleep 10
+
+      - name: 🔑 Get FoxxDesk ID
+        id: get_id
+        run: |
+          # Wait for full initialization
+          sleep 5
+          
+          FOXXDESK_CLI="/Applications/FoxxDesk.app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' /Applications/FoxxDesk.app/Contents/Info.plist)"
+          
+          if [ -f "$FOXXDESK_CLI" ]; then
+            # Try to get ID
+            FOXXDESK_ID=$("$FOXXDESK_CLI" --get-id 2>/dev/null || echo "")
+            
+            if [ -z "$FOXXDESK_ID" ]; then
+              # Try from config file
+              CONFIG_DIR="$HOME/Library/Application Support/FoxxDesk"
+              FOXXDESK_ID=$(cat "${CONFIG_DIR}/id" 2>/dev/null || echo "")
+            fi
+            
+            if [ -n "$FOXXDESK_ID" ]; then
+              echo "FOXXDESK_ID=${FOXXDESK_ID}" >> $GITHUB_ENV
+              echo "✅ FoxxDesk ID: ${FOXXDESK_ID}"
+            else
+              echo "⚠️ Could not retrieve FoxxDesk ID automatically"
+              echo "FOXXDESK_ID=Check_Logs" >> $GITHUB_ENV
+            fi
+          fi
+
+      - name: 💾 Save Credentials (Private File)
+        run: |
+          mkdir -p credentials
+          
+          # Create file with ALL credentials (NOT displayed in logs)
+          cat > credentials/connection-info.txt << EOF
+          ════════════════════════════════════════════════════════════
+                    GITHUB MAC REMOTE - CREDENTIALS
+          ════════════════════════════════════════════════════════════
+          
+          Started by: ${{ github.actor }}
+          Date/Time: $(date -u '+%Y-%m-%d %H:%M:%S UTC')
+          Run ID: ${{ github.run_id }}
+          
+          ────────────────────────────────────────────────────────────
+          🌐 Network Information:
+          ────────────────────────────────────────────────────────────
+          
+            Public IP:  ${{ env.CURRENT_IP }}
+            Location:   ${{ env.IP_CITY }}, ${{ env.IP_COUNTRY }}
+            Provider:   ${{ env.IP_ORG }}
+            WARP VPN:   ${{ env.WARP_ENABLED || 'false' }}
+          
+          ────────────────────────────────────────────────────────────
+          🦊 FoxxDesk Credentials (use these to connect):
+          ────────────────────────────────────────────────────────────
+          
+            ID:       ${{ env.FOXXDESK_ID }}
+            Password: ${{ env.FOXXDESK_PASSWORD }}
+          
+          ────────────────────────────────────────────────────────────
+          🍎 macOS Admin Credentials:
+          ────────────────────────────────────────────────────────────
+          
+            User:     ${{ env.MAC_USER }}
+            Password: ${{ env.MAC_PASSWORD }}
+          
+            Use these credentials for:
+            • System Settings authentication
+            • Privacy & Security permissions (Input Monitoring, etc.)
+            • Installing apps that require admin
+            • Parsec permissions setup
+          
+          ────────────────────────────────────────────────────────────
+          📖 How to Connect:
+          ────────────────────────────────────────────────────────────
+          
+          1. Download FoxxDesk from: https://desk.foxxs.site/download/
+          2. Install and open FoxxDesk on your computer
+          3. Enter the FoxxDesk ID shown above
+          4. Enter the FoxxDesk password shown above
+          5. Click Connect!
+          
+          ────────────────────────────────────────────────────────────
+          🎮 Optional: Parsec is also installed!
+          ────────────────────────────────────────────────────────────
+          
+          If you prefer Parsec for lower latency:
+          1. Connect via FoxxDesk first
+          2. Open Parsec from Applications
+          3. Log in with your Parsec account
+          4. When prompted for permissions, use macOS password above
+          5. Enable hosting and connect from your other device
+          
+          ════════════════════════════════════════════════════════════
+          ⚠️  WARNING: This file contains sensitive credentials.
+              Do not share with others.
+          ════════════════════════════════════════════════════════════
+          EOF
+
+      - name: 📦 Upload Credentials Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          # Artifact name includes the user who started it for identification
+          name: credentials-${{ github.actor }}-${{ github.run_id }}
+          path: credentials/
+          retention-days: 1
+
+      - name: 📋 Connection Instructions
+        run: |
+          echo ""
+          echo "╔══════════════════════════════════════════════════════════════════╗"
+          echo "║              🦊 GITHUB MAC REMOTE - READY                        ║"
+          echo "╚══════════════════════════════════════════════════════════════════╝"
+          echo ""
+          echo "👤 Session started by: ${{ github.actor }}"
+          echo ""
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "🌐 Public IP: ${{ env.CURRENT_IP }}"
+          echo "📍 Location: ${{ env.IP_CITY }}, ${{ env.IP_COUNTRY }}"
+          if [ "${{ env.WARP_ENABLED }}" = "true" ]; then
+            echo "🔒 VPN: Cloudflare WARP (Unique IP Enabled)"
+          fi
+          if [ "${{ env.IP_IS_DUPLICATE }}" = "true" ]; then
+            echo "⚠️  WARNING: This IP was previously used!"
+          fi
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo ""
+          echo "🍎 macOS User: ${{ env.MAC_USER }}"
+          echo "🔐 macOS Password: ████████████ (in artifact)"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo ""
+          echo "🔑 FoxxDesk ID: ${{ env.FOXXDESK_ID }}"
+          echo "🔐 FoxxDesk Password: ████████████ (in artifact)"
+          echo ""
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo ""
+          echo "📥 HOW TO GET ALL PASSWORDS:"
+          echo ""
+          echo "   1. Go to the 'Summary' tab of this workflow"
+          echo "   2. Download artifact: credentials-${{ github.actor }}-${{ github.run_id }}"
+          echo "   3. Open the connection-info.txt file"
+          echo ""
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo ""
+          echo "📖 How to connect:"
+          echo ""
+          echo "   1. Download FoxxDesk: https://desk.foxxs.site/download/"
+          echo "   2. Open FoxxDesk and enter ID: ${{ env.FOXXDESK_ID }}"
+          echo "   3. Enter the FoxxDesk password from the artifact"
+          echo "   4. Click Connect!"
+          echo ""
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo ""
+          echo "🎮 Parsec is also installed! Use macOS password for permissions."
+          echo ""
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo ""
+          echo "⏱️  Session active for ${{ env.SESSION_DURATION }} hour(s)"
+          echo ""
+          echo "🔒 SECURITY: Passwords are NOT displayed in logs."
+          echo "   Only you can download the artifact with credentials."
+          echo ""
+
+      - name: ⏱️ Keep Session Alive
+        run: |
+          chmod +x scripts/keep-alive.sh
+          
+          export DURATION_HOURS="${{ env.SESSION_DURATION }}"
+          ./scripts/keep-alive.sh
+
+      - name: 💾 Save IP History Cache
         if: always()
-        run: |
-          log show --last 3m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS[c] "FoxxDesk"' | tail -80 || true
-      - name: Remote QA window
-        env:
-          DURATION: ${{ inputs.duration }}
-        run: |
-          case "$DURATION" in 15|30|60|120|180|240|300|350) ;; *) exit 1;; esac
-          sleep "$((DURATION * 60))"
+        uses: actions/cache/save@v4
+        with:
+          path: .ip-history.json
+          key: ip-history-${{ github.repository_owner }}-${{ github.run_id }}

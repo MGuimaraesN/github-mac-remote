@@ -1,10 +1,10 @@
 # 🍎 GitHub Mac Remote
 
-> **Access Apple Silicon Macs remotely through GitHub Actions — RustDesk, VNC, or Parsec**
+> **Access Apple Silicon Macs remotely through GitHub Actions — FoxxDesk, VNC, or Parsec**
 
-Turn GitHub Actions macOS runners into remotely accessible desktops. Connect via RustDesk, VNC over Tailscale, or Parsec.
+Turn GitHub Actions macOS runners into remotely accessible desktops. Connect via FoxxDesk, VNC over Tailscale, or Parsec.
 
-[![RustDesk Session](https://img.shields.io/badge/🦀_Start_Session-RustDesk-orange?style=for-the-badge)](../../actions/workflows/rustdesk-session.yml)
+[![FoxxDesk Session](https://img.shields.io/badge/🦊_Start_Session-FoxxDesk-orange?style=for-the-badge)](../../actions/workflows/foxxdesk-session.yml)
 [![VNC Session](https://img.shields.io/badge/🖥️_Start_Session-VNC_Tailscale-blue?style=for-the-badge)](../../actions/workflows/vnc-session.yml)
 
 ---
@@ -14,7 +14,7 @@ Turn GitHub Actions macOS runners into remotely accessible desktops. Connect via
 | Feature | Description |
 |---------|-------------|
 | 🖥️ **Real Mac ARM64** | Virtualized Mac Mini with Apple Silicon |
-| 🦀 **RustDesk** | Remote access without complex setup |
+| 🦊 **FoxxDesk** | Remote access without complex setup |
 | 🎮 **Parsec Pre-installed** | Optional low-latency alternative |
 | 🔐 **Admin User Created** | Dedicated admin account for system authentication |
 | ⏱️ **Configurable Sessions** | From 1h to 6h per session |
@@ -38,20 +38,20 @@ git clone https://github.com/brunusansi/github-mac-remote.git
 
 Or **Fork** to your account/organization.
 
-### Step 2: Install RustDesk on your computer
+### Step 2: Install FoxxDesk on your computer
 
-Download from: **https://rustdesk.com/download**
+Download from: **https://desk.foxxs.site/download/**
 
 | System | Download |
 |--------|----------|
-| Windows | [rustdesk-x86_64.exe](https://github.com/rustdesk/rustdesk/releases/latest) |
-| macOS Intel | [rustdesk-x86_64.dmg](https://github.com/rustdesk/rustdesk/releases/latest) |
-| macOS Apple Silicon | [rustdesk-aarch64.dmg](https://github.com/rustdesk/rustdesk/releases/latest) |
-| Linux | [.deb](https://github.com/rustdesk/rustdesk/releases/latest) / [.AppImage](https://github.com/rustdesk/rustdesk/releases/latest) |
+| Windows | [foxxdesk-x86_64.exe](https://github.com/MGuimaraesN/FoxxDesk/releases/latest) |
+| macOS Intel | [foxxdesk-x86_64.dmg](https://github.com/MGuimaraesN/FoxxDesk/releases/latest) |
+| macOS Apple Silicon | [foxxdesk-aarch64.dmg](https://github.com/MGuimaraesN/FoxxDesk/releases/latest) |
+| Linux | [.deb](https://github.com/MGuimaraesN/FoxxDesk/releases/latest) / [.AppImage](https://github.com/MGuimaraesN/FoxxDesk/releases/latest) |
 
 ### Step 3: Start a session
 
-1. Go to **Actions** → **"🦀 RustDesk Mac Session"**
+1. Go to **Actions** → **"🦊 FoxxDesk Mac Session"**
 2. Click **"Run workflow"**
 3. Configure:
    - **Duration**: Session time (1-6 hours)
@@ -63,10 +63,10 @@ Download from: **https://rustdesk.com/download**
 ### Step 4: Connect
 
 1. Wait for the workflow to reach **"Keep Session Alive"** step
-2. In the **logs**, see the **RustDesk ID** (9 digits)
+2. In the **logs**, see the **FoxxDesk ID** (9 digits)
 3. Download the **artifact** `credentials-<your-username>-<run-id>` from the Summary tab
-4. Open the file to see both **passwords** (RustDesk and macOS)
-5. In **RustDesk**, enter the ID and RustDesk password
+4. Open the file to see both **passwords** (FoxxDesk and macOS)
+5. In **FoxxDesk**, enter the ID and FoxxDesk password
 6. **Connected!** 🎉
 
 > 🔒 **Security**: Passwords do NOT appear in logs. Only in the private artifact.
@@ -77,7 +77,7 @@ Download from: **https://rustdesk.com/download**
 
 **Parsec is pre-installed** on all sessions for optional use. If you prefer Parsec's lower latency:
 
-1. Connect via RustDesk first
+1. Connect via FoxxDesk first
 2. Open **Parsec** from Applications
 3. Log in with your Parsec account
 4. When prompted for permissions (Input Monitoring, Screen Recording):
@@ -259,18 +259,18 @@ Use the **"🔗 Extended Mac Session"** workflow for longer sessions:
 
 ---
 
-## 🦀 Why RustDesk?
+## 🦊 Why FoxxDesk?
 
-We tested several remote access options. Only **RustDesk** works reliably on GitHub Actions VMs:
+We tested several remote access options. Only **FoxxDesk** works reliably on GitHub Actions VMs:
 
 | Method | Status | Reason |
 |--------|--------|--------|
-| **RustDesk** | ✅ Works | Uses its own screen capture method |
+| **FoxxDesk** | ✅ Works | Uses its own screen capture method |
 | VNC | ❌ Doesn't work | Screen Sharing blocked on VMs |
 | Parsec (auto) | ❌ Doesn't work | Requires GUI permissions unavailable on VMs |
-| Parsec (manual) | ✅ Works | Can be configured manually via RustDesk |
+| Parsec (manual) | ✅ Works | Can be configured manually via FoxxDesk |
 
-### RustDesk Advantages
+### FoxxDesk Advantages
 
 - ✅ **No tunnel setup** - Uses relay servers automatically
 - ✅ **No account needed** - Just ID and password
@@ -313,7 +313,7 @@ In repositories with multiple collaborators:
    ↓
 3. macOS password generated for admin user (12 alphanumeric characters)
    ↓
-4. RustDesk password generated (12 alphanumeric characters)
+4. FoxxDesk password generated (12 alphanumeric characters)
    ↓
 5. Both passwords masked with ::add-mask:: (won't appear in any log)
    ↓
@@ -347,11 +347,11 @@ In repositories with multiple collaborators:
 .
 ├── .github/
 │   └── workflows/
-│       ├── rustdesk-session.yml   # RustDesk Mac session (main)
+│       ├── foxxdesk-session.yml   # FoxxDesk Mac session (main)
 │       ├── extended-session.yml   # Mac session with chaining
 │       └── vnc-session.yml        # macOS VNC session (Tailscale)
 ├── scripts/
-│   ├── setup-rustdesk.sh         # Configures RustDesk
+│   ├── setup-foxxdesk.sh         # Configures FoxxDesk
 │   ├── install-parsec.sh         # Installs Parsec (optional)
 │   ├── keep-alive.sh             # Keeps session active
 │   ├── system-info.sh            # System information
@@ -366,7 +366,7 @@ In repositories with multiple collaborators:
 
 ## ❓ Troubleshooting
 
-### "RustDesk won't connect"
+### "FoxxDesk won't connect"
 
 1. Check if the workflow is still on the "Keep Session Alive" step
 2. Confirm the ID and password are correct
@@ -425,7 +425,7 @@ Each session provides two sets of credentials in the artifact:
 | Credential | Purpose |
 |------------|---------|
 | **macOS Admin User (`yourname`)** | System authentication (Privacy & Security, app installs) |
-| **RustDesk ID + Password** | Remote desktop connection |
+| **FoxxDesk ID + Password** | Remote desktop connection |
 
 > 💡 The admin user `yourname` is created specifically to authenticate in GUI dialogs. It appears in Users & Groups alongside the default Anka user.
 
@@ -442,14 +442,14 @@ Workflows use these variables:
 | `IP_COUNTRY` | Country of the IP | Auto-detected |
 | `WARP_ENABLED` | Whether Cloudflare WARP VPN is active | false |
 | `IP_IS_DUPLICATE` | Whether this IP was used before | false |
-| `RUSTDESK_PASSWORD` | RustDesk password (auto-generated) | Random |
+| `FOXXDESK_PASSWORD` | FoxxDesk password (auto-generated) | Random |
 | `MAC_PASSWORD` | macOS user password (auto-generated) | Random |
 | `TAILSCALE_IP` | Tailscale IP for VNC connection | Auto-assigned |
 | `VNC_PASSWORD` | VNC password (auto-generated) | Random |
 
 ### Customization
 
-To customize behavior, edit the workflow at `.github/workflows/rustdesk-session.yml`.
+To customize behavior, edit the workflow at `.github/workflows/foxxdesk-session.yml`.
 
 ---
 
@@ -462,7 +462,7 @@ MIT License - Use freely, but at your own risk.
 ## 🙏 Credits
 
 - **GitHub Actions** - Runner infrastructure
-- **RustDesk** - Open-source remote desktop software
+- **FoxxDesk** - Open-source remote desktop software
 - **Parsec** - Low-latency game streaming technology
 - **Tailscale** - Secure mesh VPN for VNC connections
 

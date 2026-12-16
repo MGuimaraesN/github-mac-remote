@@ -63,7 +63,7 @@ jobs:
   extended-session:
     name: 🔗 Extended Session (macOS ${{ github.event.inputs.macos_version }}, Chain ${{ github.event.inputs.current_chain }}/${{ github.event.inputs.max_chains }})
     runs-on: ${{ github.event.inputs.runner_size == 'xlarge' && format('macos-{0}-xlarge', github.event.inputs.macos_version) || github.event.inputs.runner_size == 'large' && format('macos-{0}-large', github.event.inputs.macos_version) || github.event.inputs.runner_size == 'intel' && github.event.inputs.macos_version == '26' && 'macos-26-intel' || format('macos-{0}', github.event.inputs.macos_version) }}
-    timeout-minutes: 375
+    timeout-minutes: 360
     
     steps:
       - name: 📥 Checkout repository
@@ -167,44 +167,44 @@ jobs:
           chmod +x scripts/install-parsec.sh
           ./scripts/install-parsec.sh
 
-      - name: 🦀 Setup RustDesk
+      - name: 🦊 Setup FoxxDesk
         run: |
-          chmod +x scripts/setup-rustdesk.sh
+          chmod +x scripts/setup-foxxdesk.sh
           
           # Generate secure password
-          RUSTDESK_PASSWORD=$(openssl rand -base64 12 | tr -dc 'a-zA-Z0-9' | head -c 12)
+          FOXXDESK_PASSWORD=$(openssl rand -base64 12 | tr -dc 'a-zA-Z0-9' | head -c 12)
           
           # Mask password in GitHub Actions logs
-          echo "::add-mask::${RUSTDESK_PASSWORD}"
+          echo "::add-mask::${FOXXDESK_PASSWORD}"
           
           # Save as environment variable (masked)
-          echo "RUSTDESK_PASSWORD=${RUSTDESK_PASSWORD}" >> $GITHUB_ENV
+          echo "FOXXDESK_PASSWORD=${FOXXDESK_PASSWORD}" >> $GITHUB_ENV
           
-          export RUSTDESK_PASSWORD
-          ./scripts/setup-rustdesk.sh
+          export FOXXDESK_PASSWORD
+          ./scripts/setup-foxxdesk.sh
           
-          # Wait for RustDesk to register
+          # Wait for FoxxDesk to register
           sleep 10
 
-      - name: 🔑 Get RustDesk ID
+      - name: 🔑 Get FoxxDesk ID
         run: |
           sleep 5
           
-          RUSTDESK_CLI="/Applications/RustDesk.app/Contents/MacOS/rustdesk"
+          FOXXDESK_CLI="/Applications/FoxxDesk.app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' /Applications/FoxxDesk.app/Contents/Info.plist)"
           
-          if [ -f "$RUSTDESK_CLI" ]; then
-            RUSTDESK_ID=$("$RUSTDESK_CLI" --get-id 2>/dev/null || echo "")
+          if [ -f "$FOXXDESK_CLI" ]; then
+            FOXXDESK_ID=$("$FOXXDESK_CLI" --get-id 2>/dev/null || echo "")
             
-            if [ -z "$RUSTDESK_ID" ]; then
-              CONFIG_DIR="$HOME/Library/Application Support/RustDesk"
-              RUSTDESK_ID=$(cat "${CONFIG_DIR}/id" 2>/dev/null || echo "")
+            if [ -z "$FOXXDESK_ID" ]; then
+              CONFIG_DIR="$HOME/Library/Application Support/FoxxDesk"
+              FOXXDESK_ID=$(cat "${CONFIG_DIR}/id" 2>/dev/null || echo "")
             fi
             
-            if [ -n "$RUSTDESK_ID" ]; then
-              echo "RUSTDESK_ID=${RUSTDESK_ID}" >> $GITHUB_ENV
-              echo "✅ RustDesk ID: ${RUSTDESK_ID}"
+            if [ -n "$FOXXDESK_ID" ]; then
+              echo "FOXXDESK_ID=${FOXXDESK_ID}" >> $GITHUB_ENV
+              echo "✅ FoxxDesk ID: ${FOXXDESK_ID}"
             else
-              echo "RUSTDESK_ID=Check_Logs" >> $GITHUB_ENV
+              echo "FOXXDESK_ID=Check_Logs" >> $GITHUB_ENV
             fi
           fi
 
@@ -245,17 +245,17 @@ jobs:
             • Parsec permissions setup
           
           ────────────────────────────────────────────────────────────
-          🦀 RustDesk Credentials:
+          🦊 FoxxDesk Credentials:
           ────────────────────────────────────────────────────────────
           
-            ID:       ${{ env.RUSTDESK_ID }}
-            Password: ${{ env.RUSTDESK_PASSWORD }}
+            ID:       ${{ env.FOXXDESK_ID }}
+            Password: ${{ env.FOXXDESK_PASSWORD }}
           
           ────────────────────────────────────────────────────────────
           📖 How to Connect:
           ────────────────────────────────────────────────────────────
           
-          1. Download RustDesk: https://rustdesk.com/download
+          1. Download FoxxDesk: https://desk.foxxs.site/download/
           2. Enter the ID and password above
           3. Click Connect!
           
@@ -266,7 +266,7 @@ jobs:
           ────────────────────────────────────────────────────────────
           
           If you prefer Parsec for lower latency:
-          1. Connect via RustDesk first
+          1. Connect via FoxxDesk first
           2. Open Parsec from Applications
           3. Log in with your Parsec account
           4. When prompted for permissions, use macOS password above
@@ -310,8 +310,8 @@ jobs:
           echo "🔐 macOS Password: ████████████ (in artifact)"
           echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
           echo ""
-          echo "🔑 RustDesk ID: ${{ env.RUSTDESK_ID }}"
-          echo "🔐 RustDesk Password: ████████████ (in artifact)"
+          echo "🔑 FoxxDesk ID: ${{ env.FOXXDESK_ID }}"
+          echo "🔐 FoxxDesk Password: ████████████ (in artifact)"
           echo ""
           echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
           echo ""
@@ -337,6 +337,7 @@ jobs:
           
           # Calculate times
           DURATION_SECONDS=$((DURATION_HOURS * 3600))
+          if [ "$DURATION_SECONDS" -gt 21000 ]; then DURATION_SECONDS=21000; fi
           CHAIN_TRIGGER_TIME=$((DURATION_SECONDS - 120)) # 2 minutes before end
           START_TIME=$(date +%s)
           END_TIME=$((START_TIME + DURATION_SECONDS))

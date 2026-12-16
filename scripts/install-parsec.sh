@@ -1,6 +1,6 @@
 #!/bin/bash
 # install-parsec.sh - Install Parsec for optional manual use
-# Parsec is installed but NOT configured - user can log in manually via RustDesk
+# Parsec is installed but NOT configured - user can log in manually via FoxxDesk
 
 set -e
 
@@ -37,7 +37,7 @@ if [ -d "/Applications/Parsec.app" ]; then
     echo "🎮 Parsec is installed but NOT configured."
     echo ""
     echo "   To use Parsec:"
-    echo "   1. Connect via RustDesk first"
+    echo "   1. Connect via FoxxDesk first"
     echo "   2. Open Parsec from Applications"
     echo "   3. Log in with your Parsec account"
     echo "   4. Enable hosting in Parsec settings"
